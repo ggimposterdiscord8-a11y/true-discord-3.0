@@ -1,0 +1,20 @@
+name: build
+on: { push: { branches: ['**'], tags: ['v*'] }, pull_request: {}, workflow_dispatch: {} }
+permissions: { contents: write }
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: if (!(Test-Path assets/app-icon/app.ico)) { throw 'icon missing' }
+      - run: dotnet build src/TrueDiscord -c Release -o publish
+      - run: |
+          mkdir dist
+          Compress-Archive publish/* dist/TrueDiscord-Portable.zip
+          choco install innosetup -y
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\TrueDiscord.iss
+      - uses: actions/upload-artifact@v4
+        with: { name: TrueDiscord, path: dist/*, if-no-files-found: error }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist).FullName
+        env: { GH_TOKEN: '${{ github.token }}' }
